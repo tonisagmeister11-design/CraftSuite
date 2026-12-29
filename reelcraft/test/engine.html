@@ -1,0 +1,30 @@
+<!doctype html><meta charset=utf-8><body style="margin:0;background:#222"><script type="module">
+import { Engine } from '/src/gl/engine.ts'
+import { FX } from '/src/gl/fx.ts'; import { TRANS } from '/src/gl/transitions.ts'; import { GENS } from '/src/gl/gens.ts'; import { LOOKS } from '/src/gl/looks.ts'
+import { newProject, newClip } from '/src/core/model.ts'
+import { TEXT_IN, TEXT_LOOP, LAYER_ANIMS } from '/src/gl/anims.ts'; import { SHAPES } from '/src/gl/raster.ts'
+import { loadFonts, FONTS } from '/src/fonts.ts'
+const mk=(a)=>{ const c=document.createElement('canvas'); c.width=640;c.height=360; const g=c.getContext('2d');
+ const s=g.createLinearGradient(0,0,0,360); if(a){s.addColorStop(0,'#5b8fd6');s.addColorStop(.6,'#f6c98b');s.addColorStop(.61,'#2f6b4f');s.addColorStop(1,'#163a2c')}else{s.addColorStop(0,'#d63c5e');s.addColorStop(1,'#401a5a')} g.fillStyle=s;g.fillRect(0,0,640,360);
+ g.fillStyle=a?'#fff1c0':'#ffd23f';g.beginPath();g.arc(470,110,46,0,7);g.fill(); g.fillStyle='#e8b48c';g.beginPath();g.arc(240,150,52,0,7);g.fill();g.fillStyle=a?'#c8321e':'#2dd4bf';g.fillRect(170,200,140,160);g.fillStyle='#222';g.fillRect(200,130,84,14); g.fillStyle='#fff';g.font='700 40px sans-serif';g.fillText(a?'A':'B',30,60);return c}
+const imgs={a:mk(true),b:mk(false)}
+const prov={frame:c=>({key:'i'+c.media,w:640,h:360,rot:0,src:()=>imgs[c.media]}),spectrum:()=>Float32Array.from({length:32},(_,i)=>.3+.6*Math.abs(Math.sin(i*.7))*(1-i/50))}
+const cv=document.createElement('canvas'); const e=new Engine(cv,prov); e.resize(256,144)
+await loadFonts()
+window.bad=e.selfTest()
+const sheet=(items,cols=8)=>{ const o=document.createElement('canvas'); o.width=cols*256;o.height=Math.ceil(items.length/cols)*164; const g=o.getContext('2d'); g.fillStyle='#111';g.fillRect(0,0,o.width,o.height); g.font='13px sans-serif';
+ items.forEach(([n,p,t],i)=>{ e.render(p,t); const x=i%cols*256,y=Math.floor(i/cols)*164; g.drawImage(cv,x,y,254,144); g.fillStyle='#fff'; g.fillText(n,x+4,y+158)}); return o.toDataURL('image/png')}
+const P=()=>newProject(1920,1080,30)
+const img=(p,m,s,d,o={})=>{const c=newClip('image',o.track||'v1',s,d,{media:m,...o});p.clips.push(c);return c}
+window.sheets={
+ fx:()=>sheet(FX.map(f=>{const p=P();p.media=[];const c=img(p,'a',0,4,{}); if(['neon','outline','shadow'].includes(f.id)){c.p={scale:.5,round:.3};p.bg='#445566'} c.fx=[{id:'q',type:f.id,on:true,p:Object.fromEntries(f.ps.map(x=>[x.k,x.def]))}];return[f.n,p,1.05]})),
+ tr:()=>sheet(TRANS.map(t=>{const p=P();img(p,'a',0,2);const b=img(p,'b',2,2);b.trans={id:t.id,dur:1};return[t.n,p,1.9]})),
+ gen:()=>sheet(GENS.map(g=>{const p=P();img(p,'a',0,4);const c=newClip('gen','v2',0,4,{gen:{type:g.id,p:Object.fromEntries(g.ps.map(x=>[x.k,x.def]))},blend:g.blend});p.clips.push(c);return[g.n,p,1.3]})),
+ look:()=>sheet(LOOKS.map(l=>{const p=P();const c=img(p,'a',0,4);c.look={id:l.id,amt:1};return[l.n,p,1]})),
+ text:()=>sheet([...TEXT_IN.map(a=>{const p=P();const c=newClip('text','v2',0,2,{tin:{id:a.id,dur:1}});c.text.s='HALLO WELT\nzwei Zeilen';c.text.size=.2;p.clips.push(c);return['in '+a.n,p,.45]}),...TEXT_LOOP.map(a=>{const p=P();const c=newClip('text','v2',0,2,{tloop:{id:a.id,dur:1}});c.text.s='HALLO WELT';c.text.size=.24;p.clips.push(c);return['loop '+a.n,p,.8]}),...FONTS.map(f=>{const p=P();const c=newClip('text','v2',0,2);c.text.s='Größe Äß 12';c.text.font=f[0];c.text.size=.2;p.clips.push(c);return[f[0],p,.8]})]),
+ misc:()=>sheet([...Object.entries(SHAPES).map(([k,s])=>{const p=P();p.bg='#223';const c=newClip('shape','v2',0,2);Object.assign(c.shape,{type:k,strokeW:.02,w:.7,h:.6});c.p.draw=.8;p.clips.push(c);return[s.n,p,.5]}),...LAYER_ANIMS.map(a=>{const p=P();p.bg='#223';const c=img(p,'a',0,2,{ain:{id:a.id,dur:1}});c.p={scale:.6,round:.1};return[a.n,p,.22]}),
+  ...['rect','ellipse','linear','band','heart','star'].map(m=>{const p=P();const c=img(p,'b',0,2);const d=img(p,'a',0,2,{track:'v2',mask:{type:m,x:0,y:0,w:.6,h:.7,soft:.05}});return['Maske '+m,p,1]}),
+  (()=>{const p=P();const c=img(p,'a',0,2);c.p={ry:50,rx:20,scale:.7,round:.2};return['3D',p,1]})(),(()=>{const p=P();const c=img(p,'a',0,2);c.blur=1;c.p={scale:.5};c.kf.x=[{t:0,v:-.5,e:'linear'},{t:.5,v:.5}];return['MotionBlur',p,.25]})(),
+  ...['normal','screen','add','multiply','overlay','soft','hard','lighten','darken','diff','excl','dodge','burn','color','lumi'].map(b=>{const p=P();img(p,'a',0,2);const c=img(p,'b',0,2,{track:'v2',blend:b});c.p={scale:.8};return[b,p,1]})])}
+window.ready=true
+</script>

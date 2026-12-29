@@ -1,0 +1,19 @@
+<!doctype html><meta charset=utf-8><script type="module">
+import { Engine } from '/src/gl/engine.ts'
+import { Frames } from '/src/core/frames.ts'
+import { loadProjectMedia } from '/src/core/media.ts'
+import { TEMPLATES, buildTemplate } from '/src/lib/templates.ts'
+import { TEXTS, textClips } from '/src/lib/texts.ts'
+import { STYLES, MOVES, applyStyle, applyMove } from '/src/lib/presets.ts'
+import { sceneRef } from '/src/lib/scenes.ts'
+import { newProject, newClip, duration } from '/src/core/model.ts'
+import { loadFonts } from '/src/fonts.ts'
+let cur; const cv=document.createElement('canvas'); const fr=new Frames(()=>cur,()=>{}); const e=new Engine(cv,fr); await loadFonts()
+const T=(w,h)=>{const o=document.createElement('canvas');o.width=w;o.height=h;const g=o.getContext('2d');g.fillStyle='#111';g.fillRect(0,0,w,h);g.font='12px sans-serif';g.fillStyle='#fff';return[o,g]}
+window.sheet=async(a,b)=>{const L=TEMPLATES.slice(a,b);const [o,g]=T(1960,L.length*196);let y=0;const info=[];for(const d of L){cur=buildTemplate(d.id);await loadProjectMedia(cur);const D=duration(cur);info.push([d.id,+D.toFixed(1),cur.clips.length,cur.tracks.length]);
+ const h=176,w=Math.round(h*d.w/d.h);e.resize(w*1.5,h*1.5);const n=Math.floor(1960/(w+4));for(let i=0;i<n;i++){const t=D*(i+.35)/n;try{e.render(cur,t)}catch(x){info.push(x.message)};g.drawImage(cv,i*(w+4),y,w,h)};g.fillText(d.n+'  '+D.toFixed(1)+'s',4,y+190);y+=196}
+ return [o.toDataURL('image/jpeg',.85),info]}
+window.texts=async()=>{const [o,g]=T(1920,Math.ceil(TEXTS.length/10)*250);for(const [i,d] of TEXTS.entries()){cur=newProject(1080,1350);const b=newClip('gen','v1',0,3,{gen:{type:'solid',p:{c1:0x39434f}}});cur.clips.push(b);textClips(d.id,0,3).forEach((c,k)=>{cur.tracks.push({id:'q'+k,kind:'video',name:''});c.track='q'+k;cur.clips.push(c)});e.resize(376,470);e.render(cur,1.6);const x=i%10*192,y=Math.floor(i/10)*250;g.drawImage(cv,x,y,188,235);g.fillText(d.n,x+3,y+247)}return o.toDataURL('image/jpeg',.88)}
+window.styles=async()=>{const A=[...STYLES.map(s=>['s',s]),...MOVES.map(s=>['m',s])];const [o,g]=T(1920,Math.ceil(A.length/12)*230);for(const [i,[k,d]] of A.entries()){cur=newProject(900,1200);cur.media=[sceneRef(i%8)];const c=newClip('image','v1',0,2,{media:cur.media[0].id});cur.clips.push(c);k=='s'?applyStyle(c,d.id):applyMove(c,d.id);await loadProjectMedia(cur);e.resize(312,416);e.render(cur,.53);const x=i%12*160,y=Math.floor(i/12)*230;g.drawImage(cv,x,y,156,208);g.fillText(d.n,x+3,y+222)}return o.toDataURL('image/jpeg',.88)}
+window.N=TEMPLATES.length;window.ready=true
+</script>

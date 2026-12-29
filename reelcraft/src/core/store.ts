@@ -161,7 +161,8 @@ class Store {
   }
   addTrack(kind: 'video' | 'audio'): Track {
     const p = this.project
-    const n = p.tracks.filter(t => t.kind === kind).length + 1
+    let n = p.tracks.filter(t => t.kind === kind).length + 1
+    while (p.tracks.some(t => t.name === (kind === 'video' ? `Ebene ${n}` : `Ton ${n}`))) n++
     const t: Track = { id: uid(), kind, name: kind === 'video' ? `Ebene ${n}` : `Ton ${n}` }
     if (kind === 'audio') p.tracks.push(t)
     else {
@@ -201,13 +202,19 @@ class Store {
       .filter(c => c.track !== mid && c.kind !== 'audio')
       .map(c => {
         const a = mains.find(m => c.start >= m.start - EPS && c.start < end(m) - EPS)
-        return { c, a: a?.id, off: a ? c.start - a.start : 0 }
+        // A layer that spans several clips only moves when all of them move together.
+        const b = a && [...mains].reverse().find(m => m.start < end(c) - EPS)
+        return { c, a: a?.id, off: a ? c.start - a.start : 0, from: a?.start ?? 0, b: b?.id, bFrom: b?.start ?? 0 }
       })
     fn()
     this.pack()
-    for (const { c, a, off } of anchors) {
-      if (!a) continue
+    for (const { c, a, off, from, b, bFrom } of anchors) {
+      if (!a || c.track === mid) continue
       const m = this.clip(a)
+      if (b && b !== a && c.dur > 1) {
+        const n = this.clip(b)
+        if (!m || !n || Math.abs(m.start - from - (n.start - bFrom)) > EPS) continue
+      }
       if (m && this.clip(c.id)) c.start = Math.max(0, m.start + off)
     }
     this.resolveOverlaps()

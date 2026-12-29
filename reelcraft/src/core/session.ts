@@ -2,7 +2,7 @@
 import { buildTemplate, fillSlots } from '../lib/templates'
 import { db, type SavedProject } from './db'
 import { assets, importFile, load, loadProjectMedia, unloadAll } from './media'
-import { newClip, newProject, trackClips, uid, type Clip, type MediaRef, type Project } from './model'
+import { newClip, newProject, sliceClip, trackClips, uid, type Clip, type MediaRef, type Project } from './model'
 import { player } from './player'
 import { store } from './store'
 
@@ -22,7 +22,8 @@ export function save(): Promise<void> {
     try {
       const old = thumb ? null : await db.get<SavedProject>('projects', project.id)
       await db.put('projects', project.id, { project, thumb: thumb || old?.thumb || '' })
-      saveState = 'saved'
+      saveState = timer ? 'dirty' : 'saved'
+      store.change.emit()
     } catch (e) {
       console.error(e)
       if (saveState !== 'error') store.toast('Speichern fehlgeschlagen: Der Browser hat keinen Platz mehr.', 'err')
@@ -109,12 +110,18 @@ export async function importFiles(files: File[], where: Where = 'main') {
     const land = first.w > first.h * 1.1, p = store.project
     if (land !== p.w > p.h && p.w !== p.h && first.w !== first.h) [p.w, p.h] = [p.h, p.w]
   }
-  let at = store.time
+  const from = store.time
+  let at = from
   for (const r of refs) {
-    placeMedia(r, where, at)
+    placeMedia(r, where, r.type === 'audio' ? from : at)
     if (where === 'main' && r.type !== 'audio') { const c = store.sel; if (c) at = c.start + c.dur }
   }
+ 
+  // Music that is longer than the pictures ends with them; it can be pulled longer again.
+  const pics = trackClips(store.project, store.main.id), last = pics[pics.length - 1]
+  if (last) store.edit(p => { for (const c of p.clips) if (c.kind === 'audio' && refs.some(r => r.id === c.media)) { const d = last.start + last.dur - c.start; if (d > 1 && d < c.dur) { sliceClip(c, 0, d); c.fadeOut = Math.min(1, d / 4) } } })
   store.endDrag()
+  if (refs.length > 1) store.select([])
 }
 
 // ---------- project files: move a project between phone and PC ----------

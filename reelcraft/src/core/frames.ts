@@ -27,7 +27,7 @@ class Decoder implements Reader {
     return (this.job ??= this.run().finally(() => { this.job = null }))
   }
   private async run() {
-    this.first ??= await this.a.video!.getFirstTimestamp()
+    this.first ??= this.a.offset ?? 0
     while (!this.closed) {
       const goal = this.t + this.first + 1e-4
       const back = !!this.cur && goal < this.cur.timestamp && !(this.isFirst && goal >= this.startAt)
@@ -120,7 +120,7 @@ class Backwards implements Reader {
     if (have) return have
     const j = (async () => {
       const list: { t: number; c: HTMLCanvasElement }[] = []
-      const first = await this.a.video!.getFirstTimestamp()
+      const first = this.a.offset ?? 0
       for await (const s of new VideoSampleSink(this.a.video!).samples(k * 0.5 + first, (k + 1) * 0.5 + first)) {
         if (this.closed) { s.close(); return }
         const z = Math.min(1, this.maxH / Math.min(s.displayWidth, s.displayHeight))

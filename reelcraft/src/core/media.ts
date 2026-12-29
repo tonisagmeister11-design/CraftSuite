@@ -9,6 +9,7 @@ import { scene } from '../lib/scenes'
 
 export interface Asset {
   id: string; type: MediaRef['type']; blob?: Blob; synth?: string
+  offset?: number // where the recording starts inside the file, same for picture and sound
   input?: Input; video?: InputVideoTrack; audio?: InputAudioTrack; canDecode?: boolean
   bitmap?: ImageBitmap | HTMLCanvasElement
   url?: string
@@ -74,6 +75,7 @@ export function load(ref: MediaRef): Promise<Asset> {
             a.video = (await a.input.getPrimaryVideoTrack()) ?? undefined
             a.canDecode = !!a.video && hasWebCodecs && (await a.video.canDecode())
           }
+          a.offset = await startOf(a.video, a.audio)
         } catch { a.canDecode = false }
         if (ref.type === 'video' && !a.canDecode) a.url = URL.createObjectURL(a.blob)
       }
@@ -116,7 +118,7 @@ async function ensureAnalysis(ref: MediaRef, a: Asset) {
       store.touch()
     }
   } catch (e) {
-    console.warn('analysis', e)
+    if (assets.get(ref.id) === a) console.warn('analysis', e)
   } finally {
     a.analysing = false
     mediaReady.emit()
@@ -126,6 +128,10 @@ async function ensureAnalysis(ref: MediaRef, a: Asset) {
 const EXT: Record<string, MediaRef['type']> = { mp4: 'video', mov: 'video', m4v: 'video', webm: 'video', mkv: 'video', ts: 'video', mp3: 'audio', wav: 'audio', m4a: 'audio', aac: 'audio', ogg: 'audio', opus: 'audio', flac: 'audio', png: 'image', jpg: 'image', jpeg: 'image', webp: 'image', gif: 'image', avif: 'image', heic: 'image', heif: 'image', svg: 'image', bmp: 'image' }
 export const ACCEPT = 'video/*,audio/*,image/*,.mkv,.mov,.m4a,.flac'
 
+async function startOf(...t: (InputVideoTrack | InputAudioTrack | null | undefined)[]) {
+  const s = await Promise.all(t.filter(x => !!x).map(x => x.getFirstTimestamp()))
+  return s.length ? Math.max(0, Math.min(...s)) : 0
+}
 async function probeElement(blob: Blob): Promise<{ w: number; h: number; dur: number } | null> {
   const url = URL.createObjectURL(blob)
   const v = document.createElement('video')
@@ -170,7 +176,7 @@ export async function importFile(file: File): Promise<MediaRef> {
       const a = await input.getPrimaryAudioTrack().catch(() => null)
       if (type === 'video' && !v && a) type = ref.type = 'audio'
       ref.hasAudio = !!a
-      if (v || a) ref.dur = await input.computeDuration()
+      if (v || a) ref.dur = (await input.computeDuration()) - (await startOf(v, a))
       if (v) {
         ref.w = await v.getDisplayWidth()
         ref.h = await v.getDisplayHeight()
@@ -210,7 +216,7 @@ export function thumb(ref: MediaRef, t: number): HTMLCanvasElement | null {
     return c ?? null
   }
   if (ref.type !== 'video') return null
-  if (!a.thumbing && !a.thumbs.size) void makeThumbs(ref, a)
+  if (!a.thumbing && !a.thumbs.size && (a.canDecode || a.url)) void makeThumbs(ref, a)
   const i = Math.round(t / a.thumbStep)
   for (let d = 0; d < 40; d++) {
     const c = a.thumbs.get(i - d) ?? a.thumbs.get(i + d)
@@ -224,7 +230,7 @@ async function makeThumbs(ref: MediaRef, a: Asset) {
   a.thumbStep = ref.dur / n
   try {
     if (a.canDecode && a.video) {
-      const first = await a.video.getFirstTimestamp()
+      const first = a.offset ?? 0
       const sink = new CanvasSink(a.video, { height: 120, fit: 'contain', poolSize: 0 })
       const order = Array.from({ length: n }, (_, i) => i)
       let k = 0
@@ -245,6 +251,6 @@ async function makeThumbs(ref: MediaRef, a: Asset) {
         a.thumbs.set(Math.round((i * n) / 12), canvasFrom(v, (120 * v.videoWidth) / v.videoHeight, 120))
       }
     }
-  } catch (e) { console.warn('thumbs', e) }
+  } catch (e) { if (assets.get(ref.id) === a) console.warn('thumbs', e) }
   mediaReady.emit()
 }

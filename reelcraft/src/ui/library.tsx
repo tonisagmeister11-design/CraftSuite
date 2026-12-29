@@ -7,13 +7,13 @@ import { TRANS, TRANS_CATS } from '../gl/transitions'
 import { addAdjust, addCues, addFx, addGen, addShape, addSynth, addText, joins, nearestJoin, parseCues, setTrans, snapToBeats, targets } from '../core/actions'
 import { ai, autoCaptions } from '../core/ai'
 import { preview } from '../core/audio'
-import { ACCEPT, assets, mediaReady, thumb } from '../core/media'
-import { duration, mediaOf, projectBeats, type MediaRef } from '../core/model'
+import { ACCEPT, assets, load, mediaReady, thumb } from '../core/media'
+import { duration, mediaOf, projectBeats, type Clip, type MediaRef } from '../core/model'
 import { player } from '../core/player'
-import { importFiles, placeMedia } from '../core/session'
+import { importFiles, placeMedia, readFiles } from '../core/session'
 import { store, useEmitter, useStore } from '../core/store'
 import { MUSIC, renderSynth, SFX, synthInfo } from '../core/synth'
-import { putMedia } from '../lib/templates'
+import { fillSlots, putMedia } from '../lib/templates'
 import { applyStyle, STYLES } from '../lib/presets'
 import { TEXTS, TEXT_CATS } from '../lib/texts'
 import { Chips, pickFiles, Seg, Slider, time, Toggle } from './controls'
@@ -58,7 +58,7 @@ function Media() {
   const open = store.project.clips.some(c => c.slot !== undefined)
   return <div class="pan">
     <button class="big" onClick={add}><Icon n="plus" /> Videos, Fotos, Musik</button>
-    {open && <p class="hint">Diese Vorlage hat Platzhalter. Wähle einen in der Zeitleiste aus und tippe auf ein Bild, oder füge gleich mehrere ein. <button class="lnk" onClick={async () => { const f = await pickFiles('video/*,image/*'); if (!f.length) return; const { readFiles } = await import('../core/session'); const { fillSlots } = await import('../lib/templates'); const { load } = await import('../core/media'); const refs = (await readFiles(f)).filter(r => r.type !== 'audio'); if (refs.length) { store.edit(p => fillSlots(p, refs)); refs.forEach(r => void load(r)) } }}>Alle Plätze füllen</button></p>}
+    {open && <p class="hint">Diese Vorlage hat Platzhalter. Wähle einen in der Zeitleiste aus und tippe auf ein Bild, oder füge gleich mehrere ein. <button class="lnk" onClick={async () => { const f = await pickFiles('video/*,image/*'); if (!f.length) return; const refs = (await readFiles(f)).filter(r => r.type !== 'audio'); if (refs.length) { store.edit(p => fillSlots(p, refs)); refs.forEach(r => void load(r)) } }}>Alle Plätze füllen</button></p>}
     {list.length ? <div class="grid g3">{list.map(m => <div key={m.id} class="med" draggable onDragStart={e => { e.dataTransfer!.setData('text/reel-media', m.id); e.dataTransfer!.effectAllowed = 'copy' }}>
       <button class="med-b" onClick={() => use(m)} title={`${m.name} einfügen`}><MediaThumb m={m} /><em>{m.type === 'image' ? 'Foto' : time(m.dur)}</em></button>
       <span class="med-n">{m.name}</span><button class="med-x" onClick={() => drop(m)} aria-label={`${m.name} entfernen`}><Icon n="x" s={13} /></button>
@@ -107,13 +107,15 @@ function Audio() {
   </div>
 }
 
+/** Move past the entry animation so the new text can be seen. */
+export const showText = (c: Clip[]) => { if (c[0] && !player.audio.running) store.seek(c[0].start + Math.min(1.1, c[0].dur * 0.5)) }
 function Texts() {
   const [cat, set] = useState('Titel'), [cap, setCap] = useState(false)
   if (cap) return <Captions back={() => setCap(false)} />
   return <div class="pan">
-    <div class="row2"><button class="big" onClick={() => { addText('plain'); store.set({ insp: 'text', sheet: store.ui.mobile ? 'i:text' : '' }) }}><Icon n="plus" /> Text</button><button class="big" onClick={() => setCap(true)}><Icon n="cc" /> Untertitel</button></div>
+    <div class="row2"><button class="big" onClick={() => { showText(addText('plain')); store.set({ insp: 'text', sheet: store.ui.mobile ? 'i:text' : '' }) }}><Icon n="plus" /> Text</button><button class="big" onClick={() => setCap(true)}><Icon n="cc" /> Untertitel</button></div>
     <Chips items={TEXT_CATS.map(c => [c, c])} v={cat} onChange={set} />
-    <div class="grid g2">{TEXTS.filter(t => t.cat === cat).map(t => <Tile key={t.id} n={t.n} onClick={() => { addText(t.id); store.set({ insp: 'text', sheet: '' }) }}><Live make={demo.text(t.id)} len={3} from={1.5} ratio={1} width={150} auto /></Tile>)}</div>
+    <div class="grid g2">{TEXTS.filter(t => t.cat === cat).map(t => <Tile key={t.id} n={t.n} onClick={() => { showText(addText(t.id)); store.set({ insp: 'text', sheet: '' }) }}><Live make={demo.text(t.id)} len={3} from={1.5} ratio={1} width={150} auto /></Tile>)}</div>
   </div>
 }
 function Captions({ back }: { back: () => void }) {
@@ -178,7 +180,7 @@ function Looks() {
     store.edit(() => t.forEach(c => { if (!id || c.look?.id === id) delete c.look; else c.look = { id, amt: c.look?.amt ?? 1 } }))
   }
   return <div class="pan"><Target all={all} set={setAll} /><Chips items={LOOK_CATS.map(c => [c, c])} v={cat} onChange={set} />
-    {c?.look && !all && <Slider label="Stärke" v={c.look.amt} min={0} max={1} def={1} unit={100} suffix=" %" onChange={v => store.edit(() => { for (const c of targets()) if (c.look) c.look.amt = v })} />}
+    {c?.look && !all && <Slider label="Stärke" v={c.look.amt} min={0} max={1} step={0.01} def={1} unit={100} suffix=" %" onChange={v => store.edit(() => { for (const c of targets()) if (c.look) c.look.amt = v })} />}
     <div class="grid g3"><Tile n="Ohne" on={!c?.look} onClick={() => go('')}><span class="no" /></Tile>{LOOKS.filter(l => l.cat === cat).map(l => <Tile key={l.id} n={l.n} on={c?.look?.id === l.id} onClick={() => go(l.id)}><Live make={demo.look(l.id)} from={0.5} /></Tile>)}</div></div>
 }
 function Transitions() {

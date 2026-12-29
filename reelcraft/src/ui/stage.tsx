@@ -47,13 +47,18 @@ function boxOf(c: Clip, W: number, H: number): Box | null {
   if (!b) return null
   return { cx: b.cx * W, cy: b.cy * H, w: b.w * W, h: b.h * H, rot: (b.rot * Math.PI) / 180 }
 }
+let painted = false
 function overlay(cv: HTMLCanvasElement, s: { w: number; h: number }) {
   if (!cv) return
   const d = Math.min(3, devicePixelRatio)
   if (cv.width !== Math.round(s.w * d) || cv.height !== Math.round(s.h * d)) { cv.width = Math.round(s.w * d); cv.height = Math.round(s.h * d) }
   const g = cv.getContext('2d')!
+  // Some browsers do not show a frame that only clears, so reset the canvas once when it becomes empty.
+  const busy = !player.audio.running && (guide.active || !!store.sel || !!guide.hover)
+  if (!busy) { if (painted) { painted = false; cv.width = cv.width } return }
+  if (painted && store.sel && !visible(store.sel) && !guide.hover) { painted = false; cv.width = cv.width; return }
+  painted = true
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.setTransform(d, 0, 0, d, 0, 0)
-  if (player.audio.running) return
   if (guide.active) { g.fillStyle = '#ffc83d'; if (guide.x) g.fillRect(s.w / 2 - 0.5, 0, 1, s.h); if (guide.y) g.fillRect(0, s.h / 2 - 0.5, s.w, 1) }
   const c = store.sel, hov = guide.hover && guide.hover !== c?.id ? store.clip(guide.hover) : undefined
   if (hov) { const b = boxOf(hov, s.w, s.h); if (b) { g.save(); g.translate(b.cx, b.cy); g.rotate(b.rot); g.strokeStyle = 'rgba(246,241,234,.6)'; g.lineWidth = 1.5; g.strokeRect(-b.w / 2, -b.h / 2, b.w, b.h); g.restore() } }

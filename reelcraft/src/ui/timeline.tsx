@@ -117,7 +117,7 @@ function hit(x: number, y: number, touch: boolean): Hit {
   const p = store.project, yy = y - RULER + view.scrollY
   const row = rows().find(r => yy >= r.y - 2 && yy <= r.y + r.h + 2)
   if (!row) return {}
-  if (row.t.main) for (const j of joins(p)) if (Math.abs(tx(j.start) - x) < 11 && Math.abs(yy - row.y - row.h / 2) < 13 && !(store.ui.sel.length === 1 && touch && store.ui.sel[0] !== j.id && false)) { const w = j.dur * store.ui.zoom; if (w > 24) return { join: j } }
+  if (row.t.main) for (const j of joins(p)) if (Math.abs(tx(j.start) - x) < 11 && Math.abs(yy - row.y - row.h / 2) < 13) { const w = j.dur * store.ui.zoom; if (w > 24) return { join: j } }
   const es = touch ? 20 : 8
   const cs = trackClips(p, row.t.id)
   const sel = store.sel
@@ -169,7 +169,13 @@ function pointer(el: HTMLElement, cv: HTMLCanvasElement, setMenu: (m: { x: numbe
     if (e.button === 1) { let lx = q0.x, ly = q0.y; onMove = q => { scrollBy(lx - q.x); view.scrollY += ly - q.y; lx = q.x; ly = q.y; view.dirty = true }; onUp = reset; return reset }
     if (q0.y < RULER && !touch) { player.pause(); scrub(q0.x); onMove = q => scrub(q.x); onUp = reset; return reset }
     const h = q0.y < RULER ? {} : hit(q0.x, q0.y, touch)
-    if ('join' in h) { onUp = () => { store.set({ sel: [h.join.id], panel: 'trans', sheet: mob() ? 'trans' : '' }); reset() }; return reset }
+    if ('join' in h) {
+      // Dragging on a cut trims the clip next to it, a tap opens the transitions.
+      const j = h.join, list = trackClips(store.project, j.track), before = list[list.indexOf(j) - 1], sel = store.sel
+      onMove = q => { if (Math.abs(q.x - q0.x) < 5 || store.locked(j)) return; if (sel === before) trim(before, 'r', q0, touch); else if (sel === j || !before) trim(j, 'l', q0, touch); else trim(before, 'r', q0, touch); onMove!(q, e) }
+      onUp = () => { store.set({ sel: [h.join.id], panel: 'trans', sheet: mob() ? 'trans' : '' }); reset() }
+      return () => { store.cancelDrag(); reset() }
+    }
     const clip = 'clip' in h ? h.clip : undefined
     if (clip && 'edge' in h && h.edge && !store.locked(clip) && (!touch || store.ui.sel.includes(clip.id))) return trim(clip, h.edge, q0, touch)
     const pan = () => {
@@ -419,10 +425,10 @@ function clipBox(g: CanvasRenderingContext2D, c: Clip, x: number, y: number, w: 
   const m = mediaOf(p, c)
   const strip = (c.kind === 'video' || c.kind === 'image') && m
   if (strip) {
-    const big = h > 45, sh = big ? h - 15 : h
+    const big = h > 45 && c.kind === 'video' && m.hasAudio, sh = big ? h - 15 : h
     const t0 = thumb(m, 0), ar = t0 ? t0.width / t0.height : m.w / Math.max(1, m.h) || 1, tw = Math.max(10, sh * ar)
     for (let i = Math.max(0, Math.floor((a - bx) / tw)); bx + i * tw < b; i++) { const im = thumb(m, srcTime(c, ((i + 0.5) * tw) / z)); if (im) g.drawImage(im, bx + i * tw, y, tw, sh); else { g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(bx + i * tw, y, tw - 1, sh) } }
-    if (big) { g.fillStyle = c.kind === 'video' ? '#24346b' : '#0f5650'; g.fillRect(a, y + sh, b - a, 15); if (c.kind === 'video' && m.hasAudio && !c.mute) wave(g, c, bx, y + sh, 15, a, b, 'rgba(170,195,255,.95)') }
+    if (big) { g.fillStyle = '#24346b'; g.fillRect(a, y + sh, b - a, 15); if (!c.mute) wave(g, c, bx, y + sh, 15, a, b, 'rgba(170,195,255,.95)') }
   } else if (c.kind === 'audio') { g.fillStyle = 'rgba(8,48,24,.78)'; g.fillRect(a, y, b - a, h); wave(g, c, bx, y + (h > 38 ? 14 : 3), h > 38 ? h - 16 : h - 6, a, b, '#5fe291') } else { g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(a, y + h - 4, b - a, 4) }
   // Fades
   if (isTimed(c)) { g.fillStyle = 'rgba(20,18,19,.55)'; if (c.fadeIn > 0) { g.beginPath(); g.moveTo(bx, y); g.lineTo(bx + c.fadeIn * z, y); g.lineTo(bx, y + h); g.fill() } if (c.fadeOut > 0) { g.beginPath(); g.moveTo(bx + bw, y); g.lineTo(bx + bw - c.fadeOut * z, y); g.lineTo(bx + bw, y + h); g.fill() } }

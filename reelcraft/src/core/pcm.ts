@@ -38,7 +38,7 @@ export function pcmOf(a: Asset, dur: number): Promise<Pcm> {
     const tr = a.audio
     if (tr && typeof AudioDecoder !== 'undefined' ? await tr.canDecode() : tr && /^pcm/.test(String(await tr.getCodec()))) {
       const rate = await tr!.getSampleRate(), nch = Math.min(2, await tr!.getNumberOfChannels())
-      const first = Math.min(0, await tr!.getFirstTimestamp())
+      const first = a.offset ?? 0 // sound before the zero point is encoder padding
       const sink = new AudioSampleSink(tr!)
       const size = Math.round(rate * SEC)
       const map = new Map<number, Chunk>(), wait = new Map<number, Promise<Chunk>>()

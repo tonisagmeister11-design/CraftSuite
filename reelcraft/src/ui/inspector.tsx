@@ -42,7 +42,7 @@ function Graph({ c, k }: { c: Clip; k: string }) {
   const ref = useRef<HTMLCanvasElement>(null), box = useRef<HTMLDivElement>(null), [seg, setSeg] = useState(0), hot = useRef<{ kind: 'key' | 'h1' | 'h2'; i: number } | null>(null)
   const list = c.kf[k], i = Math.min(seg, Math.max(0, list.length - 2)), H = 150
   const vs = list.map(q => q.v), lo0 = Math.min(...vs), hi0 = Math.max(...vs), sp = hi0 - lo0 || Math.max(0.2, Math.abs(hi0) * 0.4), lo = lo0 - sp * 0.35, hi = hi0 + sp * 0.35
-  const W = () => box.current?.clientWidth ?? 260, px = (t: number) => 10 + (t / c.dur) * (W() - 20), py = (v: number) => H - ((v - lo) / (hi - lo)) * H
+  const W = () => (box.current?.clientWidth ?? 284) - 24, px = (t: number) => 10 + (t / c.dur) * (W() - 20), py = (v: number) => H - ((v - lo) / (hi - lo)) * H
   const bz = (e: unknown): Bez | null => Array.isArray(e) ? (e as Bez) : EASES[(e as string) ?? 'smooth']?.b ?? null
   useEffect(() => {
     const cv = ref.current!, w = W(), d = devicePixelRatio
@@ -108,7 +108,7 @@ function Basic({ c }: { c: Clip }) {
   const pic = c.kind === 'video' || c.kind === 'image'
   const swap = async () => { const [f] = await pickFiles('video/*,image/*', false); if (!f) return; const [m] = await readFiles([f]); if (!m || m.type === 'audio') return; await load(m); store.edit(p => { p.media.push(m); const x = store.clip(c.id); if (x) putMedia(x, m) }) }
   return <>
-    {pic && <button class={'btn wide' + (c.slot !== undefined ? ' pri' : '')} onClick={swap}><Icon n="replace" s={17} /> {c.slot !== undefined ? 'Eigenes Video oder Foto einsetzen' : 'Medium tauschen'}</button>}
+    {pic && <button class={'btn wide' + (c.slot !== undefined ? ' pri' : '')} onClick={swap}><Icon n="replace" s={17} /> {c.slot !== undefined ? 'Dein Video oder Foto einsetzen' : 'Medium tauschen'}</button>}
     <Group title="Lage"><Prop c={c} k="scale" label="Größe" min={0} max={4} step={0.01} unit={100} suffix=" %" /><Prop c={c} k="x" label="Links, rechts" min={-1} max={1} step={0.005} unit={100} /><Prop c={c} k="y" label="Oben, unten" min={-1} max={1} step={0.005} unit={100} /><Prop c={c} k="rot" label="Drehung" min={-180} max={180} step={1} suffix="°" /><Prop c={c} k="op" label="Deckkraft" min={0} max={1} step={0.01} unit={100} suffix=" %" />
       <div class="row3">{pic && <button class="btn" onClick={() => store.edit(() => { for (const x of store.sels) x.fit = c.fit === 'cover' ? 'contain' : 'cover' })}>{c.fit === 'cover' ? 'Ganz zeigen' : 'Ausfüllen'}</button>}<button class="btn" onClick={() => store.edit(() => { c.flipX = !c.flipX })}>Spiegeln</button><button class="btn" onClick={() => store.edit(() => { for (const k of ['x', 'y', 'scale', 'rot', 'op', 'rx', 'ry', 'sx', 'sy']) { delete c.p[k]; delete c.kf[k] } c.flipX = c.flipY = false })}>Zurücksetzen</button></div></Group>
     <Group title="3D" open={!!(c.p.rx || c.p.ry || c.kf.rx || c.kf.ry)}><Prop c={c} k="ry" label="Schwenken" min={-180} max={180} step={1} suffix="°" /><Prop c={c} k="rx" label="Kippen" min={-180} max={180} step={1} suffix="°" /><Prop c={c} k="sx" label="Breite" min={0} max={3} step={0.01} unit={100} suffix=" %" /><Prop c={c} k="sy" label="Höhe" min={0} max={3} step={0.01} unit={100} suffix=" %" /></Group>
@@ -149,7 +149,7 @@ function FxTab({ c }: { c: Clip }) {
 }
 const GR: [string, string][] = [['exp', 'Belichtung'], ['con', 'Kontrast'], ['hi', 'Lichter'], ['sh', 'Schatten'], ['temp', 'Wärme'], ['tint', 'Tönung'], ['sat', 'Sättigung'], ['vib', 'Dynamik'], ['hue', 'Farbton'], ['fade', 'Verblassen']]
 function ColorTab({ c }: { c: Clip }) {
-  return <>{c.look && <Slider label="Look-Stärke" v={c.look.amt} min={0} max={1} def={1} unit={100} suffix=" %" onChange={v => store.edit(() => { c.look!.amt = v }, 'la' + c.id)} />}
+  return <>{c.look && <Slider label="Look-Stärke" v={c.look.amt} min={0} max={1} step={0.01} def={1} unit={100} suffix=" %" onChange={v => store.edit(() => { c.look!.amt = v }, 'la' + c.id)} />}
     {GR.map(([k, n]) => <Prop key={k} c={c} k={'g.' + k} label={n} min={-1} max={1} step={0.01} unit={100} />)}{[['sharp', 'Schärfe'], ['vig', 'Vignette'], ['grain', 'Korn']].map(([k, n]) => <Prop key={k} c={c} k={'g.' + k} label={n} min={0} max={1} step={0.01} unit={100} />)}
     <div class="row2"><button class="btn" onClick={() => store.set(store.ui.mobile ? { sheet: 'look' } : { panel: 'look' })}>Looks öffnen</button><button class="btn" onClick={() => store.edit(() => { for (const x of store.sels) { for (const o of [x.p, x.kf]) for (const k of Object.keys(o)) if (k.startsWith('g.')) delete (o as Record<string, unknown>)[k]; delete x.look } })}>Zurücksetzen</button></div></>
 }
@@ -167,14 +167,14 @@ function AnimTab({ c }: { c: Clip }) {
   return <><Seg items={[['in', 'Rein'], ['out', 'Raus'], ['loop', 'Dauernd'], ['move', 'Kamera']]} v={k} onChange={set} />
     {txt && k !== 'move' && <Seg items={[['t', 'Buchstaben'], ['l', 'Ganzer Text']]} v={by} onChange={setBy} />}
     {cur && k !== 'loop' && <Slider label="Dauer" v={cur.dur} min={0.1} max={Math.max(0.5, Math.min(5, c.dur))} step={0.05} def={0.6} suffix=" s" onChange={v => store.edit(() => { for (const x of store.sels) if (x[key]) x[key]!.dur = Math.min(v, x.dur) }, 'ad' + c.id)} />}
-    <div class="grid g3">{k !== 'move' && <button class={'tile' + (cur ? '' : ' on')} onClick={() => pick('')}><span class="tile-p"><span class="no" /></span><span class="tile-n">Ohne</span></button>}
+    <div class={'grid g3' + (by === 't' && k !== 'move' ? ' flat' : '')}>{k !== 'move' && <button class={'tile' + (cur ? '' : ' on')} onClick={() => pick('')}><span class="tile-p"><span class="no" /></span><span class="tile-n">Ohne</span></button>}
       {defs.map(d => <button key={key + k + d.id} class={'tile' + (cur?.id === d.id ? ' on' : '')} onClick={() => pick(d.id)}><span class="tile-p"><Live make={mk(d.id)} len={k === 'loop' ? 4 : 2} from={0.5} ratio={by === 't' && k !== 'move' ? 0.625 : 1.25} auto /></span><span class="tile-n">{d.n}</span></button>)}</div>
     {k === 'move' && <p class="hint">Eine Kamerafahrt setzt echte Keyframes. Du findest sie unter „Bild“ und kannst jede Kurve ändern.</p>}
     <Slider label="Bewegungsunschärfe" v={c.blur ?? 0} min={0} max={1} step={0.05} def={0} unit={100} suffix=" %" onChange={v => store.edit(() => { for (const x of store.sels) x.blur = v || undefined }, 'mb' + c.id)} /></>
 }
 function SpeedTab({ c }: { c: Clip }) {
   if (c.speed === 0) return <p class="empty">Ein Standbild hat kein Tempo.</p>
-  return <><Slider label="Tempo" v={Math.log2(c.speed)} min={-3.3} max={4} step={0.01} def={0} onChange={v => store.edit(() => store.setSpeed(c, 2 ** v))} />
+  return <><Slider label="Tempo" v={Math.log2(c.speed)} min={-3.3} max={4} step={0.01} def={0} suffix="×" show={[v => (2 ** v).toFixed(2).replace('.', ','), n => Math.log2(Math.max(0.1, n))]} onChange={v => store.edit(() => store.setSpeed(c, 2 ** v))} />
     <Chips items={[0.25, 0.5, 1, 1.5, 2, 4].map(s => [String(s), String(s).replace('.', ',') + '×'])} v={String(Math.round(c.speed * 100) / 100)} onChange={v => store.edit(() => store.setSpeed(c, +v))} />
     <p class="hint">Jetzt {c.speed.toFixed(2).replace('.', ',')}×, {c.dur.toFixed(1).replace('.', ',')} s aus {srcSpan(c).toFixed(1).replace('.', ',')} s Material.</p>
     <Toggle label="Tonhöhe behalten" on={!!c.keepPitch} onChange={v => store.edit(() => { c.keepPitch = v })} />{c.kind === 'video' && <Toggle label="Rückwärts" on={!!c.reverse} onChange={v => store.edit(() => { c.reverse = v })} />}

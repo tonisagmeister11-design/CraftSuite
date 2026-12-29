@@ -3,14 +3,14 @@ import { duration, trackClips, isVisual, type Clip } from '../core/model'
 import { player } from '../core/player'
 import { closeProject, FORMATS, importFiles, save, saveState } from '../core/session'
 import { ACCEPT } from '../core/media'
-import { setFormat } from '../core/actions'
+import { addText, setFormat } from '../core/actions'
 import { meter } from '../core/audio'
 import { store, useEmitter, useStore } from '../core/store'
 import { Modal, pickFiles, time } from './controls'
 import { ExportDialog } from './exportdlg'
 import { Icon } from './icons'
 import { Inspector, tabsFor } from './inspector'
-import { Library, PANELS } from './library'
+import { Library, PANELS, showText } from './library'
 import { Stage } from './stage'
 import { fitZoom, setZoom, Timeline } from './timeline'
 
@@ -18,13 +18,16 @@ const B = ({ i, n, f, on, off, k, c }: { i: string; n: string; f: () => void; on
   <button class={'ib' + (on ? ' on' : '') + (c ? ' ' + c : '')} onClick={f} disabled={off} title={k ? `${n} (${k})` : n} aria-label={n} aria-pressed={on}><Icon n={i} /></button>
 const marker = () => store.edit(p => { const i = p.markers.findIndex(m => Math.abs(m.t - store.time) < 0.05); if (i >= 0) p.markers.splice(i, 1); else p.markers.push({ t: store.time, c: '#ffc83d' } as typeof p.markers[0]) })
 const jump = (d: number) => { const s = [0, duration(store.project), ...store.project.clips.flatMap(c => [c.start, c.start + c.dur])].sort((a, b) => a - b), t = d > 0 ? s.find(x => x > store.time + 0.01) : s.reverse().find(x => x < store.time - 0.01); if (t !== undefined) player.seek(t) }
-const full = () => { const e = document.querySelector('.stage') as any; if (document.fullscreenElement) void document.exitFullscreen(); else if (e?.requestFullscreen) void e.requestFullscreen().catch(() => {}); else store.toast('Dein Browser kann hier kein Vollbild') }
+const full = () => { const e = document.querySelector('.stage') as any; if (document.fullscreenElement) void document.exitFullscreen(); else if (e?.requestFullscreen) void e.requestFullscreen().catch(() => {}); else document.body.classList.toggle('max') }
 
 export function Editor() {
   useStore()
   useEffect(() => { const t = setTimeout(fitZoom, 60); addEventListener('keydown', keys); return () => { clearTimeout(t); removeEventListener('keydown', keys) } }, [])
   // The phone's back button leaves the sheet first, then the project.
   useEffect(() => { history.pushState({ rc: 1 }, ''); const f = () => { if (store.ui.dialog || store.ui.sheet) { store.set({ dialog: '', sheet: '' }); history.pushState({ rc: 1 }, '') } else void closeProject() }; addEventListener('popstate', f); return () => removeEventListener('popstate', f) }, [])
+  const full = store.project.clips.length > 0, was = useRef(full)
+  useEffect(() => { if (full && !was.current) fitZoom(); was.current = full }, [full])
+  useEffect(() => () => document.body.classList.remove('max'), [])
   const paste = (e: ClipboardEvent) => { const f = [...(e.clipboardData?.files ?? [])]; if (f.length) { e.preventDefault(); void importFiles(f) } }
   useEffect(() => { addEventListener('paste', paste); return () => removeEventListener('paste', paste) }, [])
   return <>{store.ui.mobile ? <Phone /> : <Desk />}{store.ui.dialog === 'export' && <ExportDialog />}{store.ui.dialog === 'keys' && <Keys />}{store.ui.dialog === 'format' && <Modal title="Format" onClose={() => store.set({ dialog: '' })}><div class="fmts xl">{FORMATS.map(([k, n, w, h]) => <button key={k} class={store.project.w * h === store.project.h * w ? 'on' : ''} onClick={() => { setFormat(w, h); store.set({ dialog: '' }) }}><i style={{ aspectRatio: `${w}/${h}` }} /><b>{k}</b><small>{n}</small></button>)}</div></Modal>}</>
@@ -57,7 +60,6 @@ function Phone() {
   const add = async () => { const f = await pickFiles(ACCEPT); if (f.length) void importFiles(f) }
   const title = ins ? tabsFor(c).find(t => 'i:' + t[0] === s)?.[1] ?? '' : PANELS.find(p => p[0] === s)?.[1] ?? (s === 'project' ? 'Projekt' : '')
   const tool = (i: string, n: string, f: () => void, cl = '') => <button key={n} class={cl} onClick={f}><Icon n={i} s={22} /><span>{n}</span></button>
-  const y0 = useRef(0)
   return <div class={'phone' + (s ? ' open' : '')}>
     <header class="top"><B i="back" n="Zur Übersicht" f={leave} /><button class="fmt" onClick={() => store.set({ sheet: '', dialog: 'format' })}>{fmtName()}</button><span class="sp" /><B i="undo" n="Rückgängig" f={() => store.undo()} off={!store.canUndo} /><B i="redo" n="Wiederholen" f={() => store.redo()} off={!store.canRedo} /><button class="btn pri" onClick={() => store.set({ dialog: 'export', sheet: '' })} disabled={!store.project.clips.length}>Export</button></header>
     <Stage />
@@ -70,8 +72,20 @@ function Phone() {
       {tool('dup', 'Doppeln', () => store.duplicate())}{c.kind === 'video' && tool('freeze', 'Standbild', () => store.freeze())}{c.kind === 'video' && tool('reverse', 'Rückwärts', () => store.edit(() => { c.reverse = !c.reverse }))}{c.kind === 'video' && tool('detach', 'Ton lösen', () => store.detachAudio(c))}
       {isVisual(c) && store.project.tracks.filter(t => t.kind === 'video').length > 0 && !store.track(c.track)?.main && tool('front', 'Nach vorn', () => front(c))}
       {tool('trash', 'Löschen', () => { store.remove(); store.set({ sheet: '' }) })}</> : <>{PANELS.map(([k, n, i]) => tool(i, n, () => store.set({ sheet: k }), s === k ? 'on' : ''))}{tool('settings', 'Projekt', () => store.set({ sheet: 'project' }), s === 'project' ? 'on' : '')}</>}</nav>
-    {s && <div class="sheet" key={s} role="dialog" aria-label={title}><header onPointerDown={e => { y0.current = e.clientY; e.currentTarget.setPointerCapture(e.pointerId) }} onPointerMove={e => { if (e.buttons || e.pointerType !== 'mouse') { const el = e.currentTarget.parentElement!, d = Math.max(0, e.clientY - y0.current); if (y0.current) el.style.transform = `translateY(${d}px)` } }} onPointerUp={e => { const d = e.clientY - y0.current; y0.current = 0; const el = e.currentTarget.parentElement!; if (d > 70) store.set({ sheet: '' }); else el.style.transform = '' }}><h2>{title}</h2><button class="ib" onPointerDown={e => e.stopPropagation()} onClick={() => store.set({ sheet: '' })} aria-label="Fertig"><Icon n="check" s={22} /></button></header><div class="sheet-b">{ins ? <Inspector tab={s.slice(2)} /> : s === 'project' ? <ProjectOnly /> : <Library id={s} />}</div></div>}
+    {s && <Sheet key={ins ? 'i' + c?.id : 'l'} title={title} tabs={ins ? tabsFor(c).map(([k, n]) => ['i:' + k, n]) : s === 'project' || s === 'ai' ? [] : PANELS.filter(q => q[0] !== 'ai').map(([k, n]) => [k, n])} s={s}>{ins ? <Inspector tab={s.slice(2)} /> : s === 'project' ? <ProjectOnly /> : <Library id={s} />}</Sheet>}
   </div>
+}
+/** Bottom sheet: pull it down to close, switch tools in its header. */
+function Sheet({ title, tabs, s, children }: { title: string; tabs: string[][]; s: string; children: preact.ComponentChildren }) {
+  const ref = useRef<HTMLDivElement>(null), y0 = useRef(0)
+  useEffect(() => { const r = ref.current?.querySelector('.stabs'), o = r?.querySelector<HTMLElement>('.on'); if (r && o) r.scrollTo({ left: o.offsetLeft - r.clientWidth / 2 + o.offsetWidth / 2, behavior: 'smooth' }); ref.current?.querySelector('.sheet-b')?.scrollTo({ top: 0 }) }, [s])
+  const down = (e: PointerEvent) => {
+    y0.current = e.clientY
+    const el = ref.current!, move = (q: PointerEvent) => { const d = q.clientY - y0.current; if (d > 8) el.style.transform = `translateY(${d - 8}px)` }
+    const up = (q: PointerEvent) => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); if (q.clientY - y0.current > 80) store.set({ sheet: '' }); else el.style.transform = '' }
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up)
+  }
+  return <div class="sheet" ref={ref} role="dialog" aria-label={title}><header onPointerDown={down}>{tabs.length ? <div class="stabs" role="tablist">{tabs.map(([k, n]) => <button key={k} role="tab" aria-selected={k === s} class={k === s ? 'on' : ''} onClick={() => store.set({ sheet: k, kfKey: '' })}>{n}</button>)}</div> : <h2>{title}</h2>}<button class="ib" onClick={() => store.set({ sheet: '' })} aria-label="Fertig"><Icon n="check" s={22} /></button></header><div class="sheet-b" key={s}>{children}</div></div>
 }
 const ProjectOnly = () => { useEffect(() => { if (store.ui.sel.length) store.select([]) }, []); return <Inspector /> }
 function front(c: Clip) {
@@ -100,7 +114,7 @@ function keys(e: KeyboardEvent) {
     s: () => { void save().then(() => store.toast('Gespeichert', 'ok')) }, e: () => { if (store.project.clips.length) store.set({ dialog: 'export' }) }, k: () => { store.set(store.ui.mobile ? { sheet: 'ai' } : { panel: 'ai' }); setTimeout(() => (document.querySelector('.ai-in textarea, #gk') as HTMLElement | null)?.focus(), 50) },
   } : {
     ' ': () => player.toggle(), s: () => store.splitAt(), delete: () => store.remove(), backspace: () => store.remove(), m: marker, n: () => store.set({ snap: !store.ui.snap }), f: full, q: () => cutSide(true), w: () => cutSide(false),
-    t: () => { void import('../core/actions').then(a => { a.addText('plain'); store.set({ insp: 'text' }) }) }, '+': () => setZoom(store.ui.zoom * 1.35), '=': () => setZoom(store.ui.zoom * 1.35), '-': () => setZoom(store.ui.zoom / 1.35), z: () => { if (e.shiftKey) fitZoom() },
+    t: () => { showText(addText('plain')); store.set({ insp: 'text' }) }, '+': () => setZoom(store.ui.zoom * 1.35), '=': () => setZoom(store.ui.zoom * 1.35), '-': () => setZoom(store.ui.zoom / 1.35), z: () => { if (e.shiftKey) fitZoom() },
     arrowleft: () => { player.pause(); store.seek(store.time - f * (e.shiftKey ? 10 : 1)) }, arrowright: () => { player.pause(); store.seek(store.time + f * (e.shiftKey ? 10 : 1)) }, arrowup: () => jump(-1), arrowdown: () => jump(1), home: () => player.seek(0), end: () => player.seek(duration(store.project)), '?': () => store.set({ dialog: 'keys' }), escape: () => store.set({ sel: [], sheet: '' }),
   }
   // Native paste brings files from the clipboard; only paste clips when we copied some.

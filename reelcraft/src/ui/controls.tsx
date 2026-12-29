@@ -5,7 +5,7 @@ import { Icon } from './icons'
 
 const fmt = (v: number, step: number) => { const d = step >= 1 ? 0 : step >= 0.1 ? 1 : 2; return v.toFixed(d).replace('.', ',').replace(/^-0(,0+)?$/, '0') }
 /** Slider that also takes typed numbers; double click resets. One drag is one undo step. */
-export function Slider(o: { label: string; v: number; min: number; max: number; step?: number; def?: number; unit?: number; suffix?: string; onChange: (v: number) => void; kf?: 0 | 1 | 2; onKf?: () => void; onLabel?: () => void; active?: boolean }) {
+export function Slider(o: { label: string; v: number; min: number; max: number; step?: number; def?: number; unit?: number; suffix?: string; onChange: (v: number) => void; kf?: 0 | 1 | 2; onKf?: () => void; onLabel?: () => void; active?: boolean; show?: [(v: number) => string, (n: number) => number] }) {
   const u = o.unit ?? 1, step = o.step ?? (o.max - o.min) / 200, ref = useRef<HTMLDivElement>(null), [ed, setEd] = useState<string | null>(null)
   const k = Math.min(1, Math.max(0, (o.v - o.min) / (o.max - o.min))), zero = Math.min(1, Math.max(0, ((o.def ?? o.min) - o.min) / (o.max - o.min)))
   const put = (v: number) => o.onChange(Math.min(o.max, Math.max(o.min, Math.round(v / step) * step)))
@@ -42,11 +42,11 @@ export function Slider(o: { label: string; v: number; min: number; max: number; 
   return <div class={'sl' + (o.active ? ' on' : '')}>
     <div class="sl-h">
       {o.onLabel ? <button class="sl-l" onClick={o.onLabel}>{o.label}</button> : <span class="sl-l">{o.label}</span>}
-      {ed === null ? <button class="sl-v" onClick={() => setEd(fmt(o.v * u, step * u))} aria-label={`${o.label} eintippen`}>{fmt(o.v * u, step * u)}{o.suffix}</button>
-        : <input class="sl-i" value={ed} inputMode="decimal" ref={e => e?.focus()} onFocus={e => e.currentTarget.select()} onInput={e => setEd(e.currentTarget.value)} onBlur={() => { const n = parseFloat(ed.replace(',', '.')); if (Number.isFinite(n)) put(n / u); setEd(null) }} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setEd(null) }} />}
+      {ed === null ? <button class="sl-v" onClick={() => setEd(o.show ? o.show[0](o.v) : fmt(o.v * u, step * u))} aria-label={`${o.label} eintippen`}>{o.show ? o.show[0](o.v) : fmt(o.v * u, step * u)}{o.suffix}</button>
+        : <input class="sl-i" value={ed} inputMode="decimal" ref={e => e?.focus()} onFocus={e => e.currentTarget.select()} onInput={e => setEd(e.currentTarget.value)} onBlur={() => { const n = parseFloat(ed.replace(',', '.')); if (Number.isFinite(n)) put(o.show ? o.show[1](n) : n / u); setEd(null) }} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setEd(null) }} />}
       {o.onKf && <button class={'kf k' + o.kf} onClick={o.onKf} title={o.kf === 2 ? 'Keyframe entfernen' : 'Keyframe setzen'} aria-label={o.kf === 2 ? 'Keyframe entfernen' : 'Keyframe setzen'}><Icon n="key" s={13} /></button>}
     </div>
-    <div class="sl-t" ref={ref} onPointerDown={down} onDblClick={() => o.def !== undefined && put(o.def)} onKeyDown={key} tabIndex={0} role="slider" aria-label={o.label} aria-valuemin={o.min * u} aria-valuemax={o.max * u} aria-valuenow={Math.round(o.v * u * 100) / 100}>
+    <div class="sl-t" ref={ref} onPointerDown={down} onDblClick={() => o.def !== undefined && put(o.def)} onKeyDown={key} tabIndex={0} role="slider" aria-label={o.label} aria-valuemin={o.min * u} aria-valuemax={o.max * u} aria-valuenow={Math.round(o.v * u * 100) / 100} aria-valuetext={(o.show ? o.show[0](o.v) : fmt(o.v * u, step * u)) + (o.suffix ?? '')}>
       <i style={{ left: `${Math.min(k, zero) * 100}%`, width: `${Math.abs(k - zero) * 100}%` }} /><b style={{ left: `${k * 100}%` }} />
     </div>
   </div>

@@ -90,7 +90,7 @@ export function nearestJoin(t = store.time) {
   return j.sort((a, b) => Math.abs(a.start - t) - Math.abs(b.start - t))[0]
 }
 export function setTrans(c: Clip, id: string, dur?: number) {
-  if (!id) { delete c.trans; return }
+  if (!TRANSMAP[id]) { delete c.trans; return }
   const m = trackClips(store.project, c.track), i = m.indexOf(c)
   const max = i > 0 ? Math.min(m[i - 1].dur, c.dur) * 0.9 : c.dur
   c.trans = { id, dur: Math.max(0.1, Math.min(dur ?? c.trans?.dur ?? TRANSMAP[id].dur ?? 0.6, max)) }

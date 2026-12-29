@@ -1,13 +1,14 @@
-//! CraftSuite: ein Startfenster für FilmCraft und EffectCraft.
+//! CraftSuite: ein Startfenster für ReelCraft, FilmCraft und EffectCraft.
 //!
-//! Beim Start zeigt CraftSuite beide Apps zur Auswahl; ein Klick startet die gewählte App. Das
+//! Beim Start zeigt CraftSuite die Apps zur Auswahl; ein Klick startet die gewählte App. Das
 //! Fenster bleibt offen, bis deren Fenster wirklich steht, und startet sie bei einem Absturz
 //! beim Start automatisch neu (siehe [`starter`]). Die Apps selbst sind die unveränderten Originale, die neben
 //! `CraftSuite.exe` in `FilmCraft/` und `EffectCraft/` liegen, daher haben sie alle ihre
-//! Funktionen eins zu eins.
+//! Funktionen eins zu eins. ReelCraft ist eine Web-App und öffnet sich im Browser, unter Windows
+//! in einem eigenen Fenster ohne Adressleiste (siehe [`open_web_app`]).
 //!
 //! Ohne Fenster geht es direkt, wenn klar ist, welche App gemeint ist:
-//! `CraftSuite --filmcraft …`, `CraftSuite --effectcraft …`, oder eine Projektdatei
+//! `CraftSuite --reelcraft`, `CraftSuite --filmcraft …`, `CraftSuite --effectcraft …`, oder eine Projektdatei
 //! (`.fcproj` → FilmCraft, `.ecproj` / `.ecprojx` → EffectCraft). Alle übrigen Argumente gehen
 //! unverändert an die gestartete App.
 
@@ -27,6 +28,7 @@ const MUTED: Color32 = Color32::from_rgb(0x9a, 0x94, 0xab);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Choice {
+    Reel,
     Film,
     Effect,
 }
@@ -43,7 +45,22 @@ struct AppInfo {
     features: &'static [&'static str],
     accent: Color32,
     icon_png: &'static [u8],
+    /// Set for a web app: opened in the browser instead of starting an executable.
+    url: Option<&'static str>,
 }
+
+const REEL: AppInfo = AppInfo {
+    name: "ReelCraft",
+    folder: "",
+    exe: "",
+    env: "",
+    version: env!("REELCRAFT_VERSION"),
+    tagline: "Schneiden, animieren, KI",
+    features: &["Vorlagen, Effekte und Musik", "Per Text sagen, was sich ändern soll", "Für PC und Handy"],
+    accent: Color32::from_rgb(0xff, 0x4a, 0x1c),
+    icon_png: include_bytes!("../assets/reelcraft.png"),
+    url: Some("https://tonisagmeister11-design.github.io/CraftSuite/reelcraft/"),
+};
 
 const FILM: AppInfo = AppInfo {
     name: "FilmCraft",
@@ -55,6 +72,7 @@ const FILM: AppInfo = AppInfo {
     features: &["Schnitt wie in Premiere Pro", "Lumetri-Farbkorrektur", "Audio-Mixer und Untertitel"],
     accent: Color32::from_rgb(0x8b, 0x5c, 0xf6),
     icon_png: include_bytes!("../assets/filmcraft.png"),
+    url: None,
 };
 
 const EFFECT: AppInfo = AppInfo {
@@ -67,13 +85,15 @@ const EFFECT: AppInfo = AppInfo {
     features: &["Kompositionen wie in After Effects", "306 Effekte und Expressions", "3D-Kameras und Lichter"],
     accent: Color32::from_rgb(0xe0, 0x3c, 0x9a),
     icon_png: include_bytes!("../assets/effectcraft.png"),
+    url: None,
 };
 
 impl Choice {
-    const ALL: [Choice; 2] = [Choice::Film, Choice::Effect];
+    const ALL: [Choice; 3] = [Choice::Reel, Choice::Film, Choice::Effect];
 
     fn info(self) -> &'static AppInfo {
         match self {
+            Choice::Reel => &REEL,
             Choice::Film => &FILM,
             Choice::Effect => &EFFECT,
         }
@@ -91,11 +111,13 @@ impl Choice {
         }
     }
 
-    fn other(self) -> Choice {
-        match self {
-            Choice::Film => Choice::Effect,
-            Choice::Effect => Choice::Film,
-        }
+    fn index(self) -> usize {
+        Choice::ALL.iter().position(|c| *c == self).unwrap_or(0)
+    }
+
+    /// The card `by` places to the right (wrapping around).
+    fn step(self, by: usize) -> Choice {
+        Choice::ALL[(self.index() + by) % Choice::ALL.len()]
     }
 }
 
@@ -116,6 +138,25 @@ fn launch(choice: Choice, args: &[OsString]) -> Result<starter::Starter, String>
     starter::Starter::start(info.name, info.exe, exe_path(choice), args.to_vec())
 }
 
+/// Opens a web app: in its own window without address bar where Edge or Chrome is installed
+/// (Windows), otherwise in the default browser.
+fn open_web_app(url: &str) -> Result<(), String> {
+    #[cfg(windows)]
+    let commands: Vec<(PathBuf, String)> = {
+        let browsers = [r"Microsoft\Edge\Application\msedge.exe", r"Google\Chrome\Application\chrome.exe"];
+        let roots: Vec<PathBuf> = ["ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"].iter().filter_map(std::env::var_os).map(PathBuf::from).collect();
+        let installed = browsers.iter().flat_map(|b| roots.iter().map(move |r| r.join(b))).filter(|p| p.exists());
+        installed.map(|p| (p, format!("--app={url}"))).chain([(PathBuf::from("explorer.exe"), url.to_string())]).collect()
+    };
+    #[cfg(target_os = "macos")]
+    let commands = [(PathBuf::from("open"), url.to_string())];
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let commands = [(PathBuf::from("xdg-open"), url.to_string())];
+
+    let opened = commands.iter().any(|(program, arg)| std::process::Command::new(program).arg(arg).spawn().is_ok());
+    if opened { Ok(()) } else { Err(format!("Es wurde kein Browser gefunden.\nÖffne diese Adresse selbst: {url}")) }
+}
+
 /// Command line: an explicit `--filmcraft` / `--effectcraft`, or the app a project file belongs to.
 struct Launch {
     choice: Option<Choice>,
@@ -130,11 +171,12 @@ fn parse_args(raw: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
     let mut args = Vec::new();
     for arg in raw {
         match arg.to_str() {
+            Some("--reelcraft") => choice = Some(Choice::Reel),
             Some("--filmcraft") => choice = Some(Choice::Film),
             Some("--effectcraft") => choice = Some(Choice::Effect),
             Some("-h" | "--help") => return Err(HELP.into()),
             Some("-V" | "--version") => {
-                return Err(format!("CraftSuite {}\nFilmCraft {}\nEffectCraft {}", env!("CARGO_PKG_VERSION"), FILM.version, EFFECT.version));
+                return Err(format!("CraftSuite {}\nReelCraft {}\nFilmCraft {}\nEffectCraft {}", env!("CARGO_PKG_VERSION"), REEL.version, FILM.version, EFFECT.version));
             }
             Some(s) if s.starts_with('-') => args.push(arg),
             _ => {
@@ -147,17 +189,17 @@ fn parse_args(raw: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
     Ok(Launch { choice: choice.or(by_file), args })
 }
 
-const HELP: &str = "CraftSuite: FilmCraft und EffectCraft in einer App.
+const HELP: &str = "CraftSuite: ReelCraft, FilmCraft und EffectCraft in einer App.
 
-Aufruf: CraftSuite [--filmcraft | --effectcraft] [Argumente der App …]
+Aufruf: CraftSuite [--reelcraft | --filmcraft | --effectcraft] [Argumente der App …]
 
 Ohne Angabe erscheint das Startfenster. Eine Projektdatei wählt die App von selbst:
   .fcproj            FilmCraft
   .ecproj, .ecprojx  EffectCraft
-Alle anderen Argumente gehen unverändert an die gestartete App.";
+ReelCraft öffnet sich im Browser. Alle anderen Argumente gehen unverändert an die gestartete App.";
 
 struct Picker {
-    icons: [TextureHandle; 2],
+    icons: [TextureHandle; 3],
     selected: Choice,
     args: Vec<OsString>,
     error: Option<String>,
@@ -219,11 +261,18 @@ impl Picker {
             let size = [image.width() as usize, image.height() as usize];
             ctx.load_texture(info.name, egui::ColorImage::from_rgba_unmultiplied(size, image.as_raw()), egui::TextureOptions::LINEAR)
         };
-        Picker { icons: [icon(&FILM), icon(&EFFECT)], selected: Choice::Film, args, error, starting: None }
+        Picker { icons: Choice::ALL.map(|c| icon(c.info())), selected: Choice::Reel, args, error, starting: None }
     }
 
     fn start(&mut self, ctx: &egui::Context, choice: Choice) {
         self.error = None;
+        if let Some(url) = choice.info().url {
+            match open_web_app(url) {
+                Ok(()) => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+                Err(e) => self.error = Some(e),
+            }
+            return;
+        }
         match launch(choice, &self.args) {
             Ok(starter) => {
                 self.selected = choice;
@@ -247,7 +296,7 @@ impl Picker {
 
     /// While an app starts: its icon, the status line and a spinner instead of the cards.
     fn starting_view(&self, ui: &mut egui::Ui, full: Rect, choice: Choice, status: &str) {
-        let index = Choice::ALL.iter().position(|c| *c == choice).unwrap_or(0);
+        let index = choice.index();
         let icon = Rect::from_center_size(egui::pos2(full.center().x, full.top() + 210.0), vec2(150.0, 150.0));
         ui.painter().image(self.icons[index].id(), icon, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
         let spin = Rect::from_center_size(egui::pos2(full.center().x, icon.bottom() + 46.0), vec2(28.0, 28.0));
@@ -286,7 +335,7 @@ impl Picker {
 
         let icon_size = 128.0;
         let icon_rect = Rect::from_center_size(rect.center_top() + vec2(0.0, 28.0 + icon_size / 2.0), vec2(icon_size, icon_size));
-        let index = Choice::ALL.iter().position(|c| *c == choice).unwrap_or(0);
+        let index = choice.index();
         painter.image(self.icons[index].id(), icon_rect, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
 
         let mut y = icon_rect.bottom() + 22.0;
@@ -328,26 +377,25 @@ impl eframe::App for Picker {
             ctx.request_repaint_after(std::time::Duration::from_millis(250));
             return;
         }
-        let (left, right, enter, escape, one, two) = ctx.input(|i| {
+        let (left, right, enter, escape, number) = ctx.input(|i| {
             (
                 i.key_pressed(Key::ArrowLeft),
                 i.key_pressed(Key::ArrowRight) || i.key_pressed(Key::Tab),
                 i.key_pressed(Key::Enter) || i.key_pressed(Key::Space),
                 i.key_pressed(Key::Escape),
-                i.key_pressed(Key::Num1),
-                i.key_pressed(Key::Num2),
+                [Key::Num1, Key::Num2, Key::Num3].iter().position(|k| i.key_pressed(*k)),
             )
         });
         if escape {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
-        if left || right {
-            self.selected = self.selected.other();
+        if left {
+            self.selected = self.selected.step(Choice::ALL.len() - 1);
+        } else if right {
+            self.selected = self.selected.step(1);
         }
-        let mut chosen = if one {
-            Some(Choice::Film)
-        } else if two {
-            Some(Choice::Effect)
+        let mut chosen = if let Some(n) = number {
+            Some(Choice::ALL[n])
         } else if enter {
             Some(self.selected)
         } else {
@@ -359,9 +407,9 @@ impl eframe::App for Picker {
             ui.painter().text(full.center_top() + vec2(0.0, 30.0), Align2::CENTER_TOP, "CraftSuite", FontId::proportional(30.0), TEXT);
             ui.painter().text(full.center_top() + vec2(0.0, 70.0), Align2::CENTER_TOP, "Welche App möchtest du starten?", FontId::proportional(15.0), MUTED);
 
-            let card = vec2(330.0, 340.0);
+            let card = vec2(310.0, 340.0);
             let gap = 28.0;
-            let row = Rect::from_center_size(egui::pos2(full.center().x, full.top() + 112.0 + card.y / 2.0), vec2(card.x * 2.0 + gap, card.y));
+            let row = Rect::from_center_size(egui::pos2(full.center().x, full.top() + 112.0 + card.y / 2.0), vec2(card.x * 3.0 + gap * 2.0, card.y));
             let mut row_ui = ui.new_child(egui::UiBuilder::new().max_rect(row).layout(egui::Layout::left_to_right(egui::Align::Center)));
             row_ui.spacing_mut().item_spacing.x = gap;
             for choice in Choice::ALL {
@@ -377,7 +425,7 @@ impl eframe::App for Picker {
                 ui.painter().text(footer - vec2(0.0, 12.0), Align2::CENTER_BOTTOM, first, FontId::proportional(13.0), Color32::from_rgb(0xff, 0x6b, 0x6b));
                 ui.painter().text(footer + vec2(0.0, 4.0), Align2::CENTER_BOTTOM, more, FontId::proportional(11.0), MUTED);
             } else {
-                let hint = if self.args.is_empty() { "Klicken, 1 / 2 drücken oder Pfeiltasten und Enter · Esc beendet" } else { "Die übergebenen Dateien werden in der gewählten App geöffnet · Esc beendet" };
+                let hint = if self.args.is_empty() { "Klicken, 1 / 2 / 3 drücken oder Pfeiltasten und Enter · Esc beendet" } else { "Die übergebenen Dateien werden in der gewählten App geöffnet · Esc beendet" };
                 ui.painter().text(footer, Align2::CENTER_CENTER, hint, FontId::proportional(12.5), MUTED);
             }
         });
@@ -403,7 +451,7 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("CraftSuite")
-            .with_inner_size([760.0, 520.0])
+            .with_inner_size([1040.0, 520.0])
             .with_resizable(false)
             .with_maximize_button(false)
             .with_icon(icon)
@@ -447,6 +495,20 @@ mod tests {
         let l = parse(&["--effectcraft", "cut.fcproj", "--demo"]);
         assert_eq!(l.choice, Some(Choice::Effect));
         assert_eq!(l.args, [OsString::from("cut.fcproj"), OsString::from("--demo")]);
+    }
+
+    #[test]
+    fn arrows_walk_through_all_cards() {
+        assert_eq!(Choice::Reel.step(1), Choice::Film);
+        assert_eq!(Choice::Reel.step(Choice::ALL.len() - 1), Choice::Effect);
+        assert_eq!(Choice::Effect.step(1), Choice::Reel);
+    }
+
+    #[test]
+    fn reelcraft_is_a_web_app() {
+        assert_eq!(parse(&["--reelcraft"]).choice, Some(Choice::Reel));
+        assert!(REEL.url.is_some() && FILM.url.is_none() && EFFECT.url.is_none());
+        assert_ne!(REEL.version, "?");
     }
 
     #[test]

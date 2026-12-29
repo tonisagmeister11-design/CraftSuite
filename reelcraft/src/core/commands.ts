@@ -273,7 +273,7 @@ export const COMMANDS: Record<string, Fn> = {
   mute: o => { for (const c of clips(o.clip, isTimed, 'Videos und Ton')) c.mute = o.on === undefined ? true : !!o.on },
   fade(o) { for (const c of clips(o.clip)) { if (isTimed(c)) { if (o.in !== undefined) c.fadeIn = num(o.in, 'in', 0, c.dur); if (o.out !== undefined) c.fadeOut = num(o.out, 'out', 0, c.dur) } if (isVisual(c) && !(isTimed(c) && o.audio)) { if (o.in !== undefined) c.ain = +o.in ? { id: 'fade', dur: num(o.in, 'in', 0, c.dur) } : undefined; if (o.out !== undefined) c.aout = +o.out ? { id: 'fade', dur: num(o.out, 'out', 0, c.dur) } : undefined } } },
   voice(o) { const id = o.id && o.id !== 'normal' ? pick(pairs(VOICES), o.id, 'Stimme') : ''; for (const c of clips(o.clip, isTimed, 'Videos und Ton')) c.afx = id },
-  detach(o) { for (const c of clips(o.clip, c => c.kind === 'video', 'Videos')) store.detachAudio(c) },
+  detach(o) { for (const c of clips(o.clip, c => c.kind === 'video' && !c.mute && !!store.project.media.find(m => m.id === c.media)?.hasAudio, 'Videos mit Ton')) store.detachAudio(c) },
   mask(o) { const none = !o.id || o.id === 'none', id = none ? '' : pick(pairs(MASKS), o.id, 'Maske'); for (const c of clips(o.clip, isVisual)) if (none) delete c.mask; else c.mask = { type: id, x: opt(o.x, 'x', -1, 1) ?? 0, y: opt(o.y, 'y', -1, 1) ?? 0, w: opt(o.w, 'w', 0.01, 3) ?? 0.6, h: opt(o.h, 'h', 0.01, 3) ?? 0.6, soft: opt(o.soft, 'soft', 0, 1) ?? 0.02, inv: !!o.inv } },
   blend(o) { const id = pick(pairs(BLENDS), o.id, 'Mischmodus'); for (const c of clips(o.clip, isVisual)) c.blend = id },
   fit: o => { for (const c of clips(o.clip, isVisual)) c.fit = o.v === 'contain' ? 'contain' : 'cover' },

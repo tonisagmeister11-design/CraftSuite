@@ -73,7 +73,7 @@ export function newProject(w = 1080, h = 1920, fps = 30, name = 'Neues Video'): 
   return {
     id: uid(), name, w, h, fps, bg: '#000000', v: 1,
     tracks: [
-      { id: 'v1', kind: 'video', name: 'Hauptspur', main: true },
+      { id: 'v1', kind: 'video', name: 'Haupt', main: true },
       { id: 'v2', kind: 'video', name: 'Ebene 2' },
       { id: 'a1', kind: 'audio', name: 'Ton 1' },
     ],

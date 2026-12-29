@@ -28,7 +28,7 @@ export class Builder {
   private lastSlots = 0
   constructor(d: TemplateDef) {
     this.p = newProject(d.w, d.h, 30, d.n)
-    this.p.tracks = [{ id: 'v1', kind: 'video', name: 'Hauptspur', main: true }]
+    this.p.tracks = [{ id: 'v1', kind: 'video', name: 'Haupt', main: true }]
     this.bt = 60 / MUSICMAP[d.music].bpm
   }
   private layer(i: number) {
@@ -228,7 +228,7 @@ export const TEMPLATES: TemplateDef[] = [
   }, 'Jahrestag, Hochzeit'),
   D('geburtstag', 'Geburtstag', 'Reise & Leben', V, 'chip', b => {
     b.back(8, 'sun', { c1: '#ff5fa2', c2: '#ffc83d', spd: 0.6 }); b.shots(6, 4, i => ({ look: 'candy', tr: [['star', 'circle', 'diamond', 'heart', 'hexa', 'clock'][i], 1], loop: 'beat' })); b.back(8, 'sun', { c1: '#4c7dff', c2: '#1fe0c0', spd: -0.6 }, { tr: ['circle', 1] })
-    b.title('bubble', 0.3, 7.5, 'Happy\nBirthday!'); b.over(0, 40, 'confetti'); b.title('rainbow', 32.4, 7.5, 'FEIER DICH'); b.sfx('success', 0); b.sfx('clapS', 32)
+    b.title('bubble', 0.3, 7.5, 'Happy\nBirthday!'); b.over(0, 40, 'confetti'); b.title('sticker', 32.4, 7.5, 'FEIER DICH'); b.sfx('success', 0); b.sfx('clapS', 32)
   }),
   D('polaroidwand', 'Erinnerungswand', 'Reise & Leben', H, 'ambient', b => {
     b.back(24, 'mesh', { c1: '#c98f6b', c2: '#3b2a3a', c3: '#f0d2a8', spd: 0.3 })
@@ -311,7 +311,7 @@ export const TEMPLATES: TemplateDef[] = [
     b.back(2, 'noise'); b.shots(5, 5, i => ({ look: 'dv', tr: i ? ['vhst', 0.8] : ['tv', 0.8], loop: 'kenburns' })); b.back(2, 'noise', undefined, { tr: ['vhst', 0.8] }); b.all(0, 29, [['vhs'], ['crt', { amt: 0.4 }]]); b.title('vhs', 0, 27, 'PLAY >\n14. JUL 1996'); b.sfx('static', 0, 0.5); b.sfx('static', 27, 0.5)
   }),
   D('level', 'Level 1', 'Retro', H, 'chip', b => {
-    b.back(8, 'checker', { c1: '#2b1a8f', c2: '#141213', amt: 0 }); b.shots(6, 4, i => ({ look: 'pop', tr: ['pixt', 1], fx: [['pixel', { size: 26 }]] })); b.back(8, 'solid', { c1: '#141213' }, { tr: ['pixt', 1] }); b.title('pixel', 0.2, 7.6, 'START DRÜCKEN'); b.title('arcade', 32.4, 7.5, 'GAME OVER'); b.all(0, 40, [['scanl', { amt: 0.3 }]]); for (let i = 0; i < 6; i++) b.sfx('coin', 8 + i * 4, 0.4)
+    b.back(8, 'checker', { c1: '#2b1a8f', c2: '#141213', amt: 0 }); b.shots(6, 4, i => ({ look: 'pop', tr: ['pixt', 1], fx: [['pixel', { size: 26 }]] })); b.back(8, 'solid', { c1: '#141213' }, { tr: ['pixt', 1] }); b.title('pixel', 0.2, 7.6, 'PRESS START'); b.title('arcade', 32.4, 7.5, 'GAME OVER'); b.all(0, 40, [['scanl', { amt: 0.3 }]]); for (let i = 0; i < 6; i++) b.sfx('coin', 8 + i * 4, 0.4)
   }),
   D('stumm', 'Stummfilm', 'Retro', [1440, 1080], 'epic', b => {
     b.back(4.5, 'leader', { num: 3 }); b.shot(6, { look: 'noir', tr: ['iris', 1] }); b.back(4, 'solid', { c1: '#0c0a08' }, { tr: ['iris', 1] }); b.shot(6, { look: 'noir', tr: ['iris', 1] }); b.shot(6, { look: 'noir', tr: ['iris', 1] }); b.back(4, 'solid', { c1: '#0c0a08' }, { tr: ['iris', 1] }); b.title('typew', 11, 3.2, '„Wo ist mein Hut?“'); b.title('fraktur', 27, 3.4, 'Ende'); b.all(4.5, 26, [['film'], ['flicker', { amt: 0.2 }], ['vign', { amt: 0.6 }]])

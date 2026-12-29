@@ -195,8 +195,6 @@ export let meter: AnalyserNode | null = null
 export function audioCtx(): AudioContext {
   if (!ctx) {
     ctx = new AudioContext({ sampleRate: SR, latencyHint: 'interactive' })
-    // iPhone: play sound even when the ringer switch is off, like other video apps.
-    try { (navigator as any).audioSession && ((navigator as any).audioSession.type = 'playback') } catch { /* optional */ }
     meter = ctx.createAnalyser()
     meter.fftSize = 1024
     meter.connect(ctx.destination)

@@ -1,14 +1,15 @@
-CraftSuite: FilmCraft und EffectCraft in einer App
-===================================================
+CraftSuite: ReelCraft, FilmCraft und EffectCraft in einer App
+==============================================================
 
 Starten
 -------
-Nach der Installation: CraftSuite im Startmenü. Portable-Version: Doppelklick auf CraftSuite.exe. Es erscheint ein Fenster mit beiden Apps:
+Nach der Installation: CraftSuite im Startmenü. Portable-Version: Doppelklick auf CraftSuite.exe. Es erscheint ein Fenster mit drei Apps:
 
+  ReelCraft    Schneiden, animieren, Vorlagen und KI (öffnet sich im Browser, braucht Internet)
   FilmCraft    Videoschnitt, Farbe und Ton (wie Premiere Pro)
   EffectCraft  Motion Graphics und visuelle Effekte (wie After Effects)
 
-Klicke eine an (oder drücke 1 bzw. 2), dann startet sie und das Fenster schließt sich.
+Klicke eine an (oder drücke 1, 2 oder 3), dann startet sie und das Fenster schließt sich.
 
 Tipp: Zieh eine Projektdatei auf CraftSuite.exe, dann startet direkt die passende App
 (.fcproj -> FilmCraft, .ecproj -> EffectCraft).

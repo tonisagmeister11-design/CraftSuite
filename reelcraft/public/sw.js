@@ -9,3 +9,13 @@ self.addEventListener('fetch', e => {
   if (u.pathname.includes('/assets/')) e.respondWith(caches.match(e.request).then(h => h || fetch(e.request).then(put)))
   else e.respondWith(fetch(e.request).then(put).catch(() => caches.match(e.request, { ignoreSearch: true })))
 })
+// The page sends the files it is made of: keep those, drop the ones of older versions.
+self.addEventListener('message', e => {
+  if (!Array.isArray(e.data)) return
+  const own = [...new Set(e.data)].filter(u => typeof u === 'string' && u.startsWith(self.registration.scope))
+  e.waitUntil((async () => {
+    const c = await caches.open(C)
+    for (const r of await c.keys()) if (r.url.includes('/assets/') && !own.includes(r.url)) await c.delete(r)
+    await Promise.all(own.map(async u => { if (!(await c.match(u))) { const r = await fetch(u).catch(() => null); if (r && r.ok) await c.put(u, r) } }))
+  })())
+})

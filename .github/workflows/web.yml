@@ -1,8 +1,9 @@
 name: Web
 
-# Builds the browser versions of FilmCraft and EffectCraft (WebAssembly, from the pinned
+# Builds ReelCraft (reelcraft/, TypeScript) and the browser versions of FilmCraft and EffectCraft (WebAssembly, from the pinned
 # submodules plus patches/) and publishes them with the start page on GitHub Pages:
 #   https://<owner>.github.io/CraftSuite/             start page
+#   https://<owner>.github.io/CraftSuite/reelcraft/   ReelCraft
 #   https://<owner>.github.io/CraftSuite/filmcraft/   FilmCraft
 #   https://<owner>.github.io/CraftSuite/effectcraft/ EffectCraft
 # Needs Settings ▸ Pages ▸ Source: "GitHub Actions" (once).
@@ -24,6 +25,27 @@ env:
   WASM_BINDGEN: 0.2.129
 
 jobs:
+  reelcraft:
+    name: Build ReelCraft
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: reelcraft
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: reelcraft/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-reelcraft
+          path: reelcraft/dist
+          if-no-files-found: error
+
   app:
     name: Build ${{ matrix.app }} (web)
     runs-on: ubuntu-latest
@@ -79,7 +101,7 @@ jobs:
 
   deploy:
     name: Publish on GitHub Pages
-    needs: app
+    needs: [app, reelcraft]
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -100,11 +122,15 @@ jobs:
         with:
           name: web-effectcraft
           path: site/effectcraft
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-reelcraft
+          path: site/reelcraft
       - name: Start page
         run: |
           version() { sed -n '/^\[workspace.package\]/,/^\[/{s/^version = "\(.*\)"/\1/p}' "vendor/$1/Cargo.toml" | head -1; }
           sed -e "s/__FILMCRAFT_VERSION__/$(version filmcraft)/" -e "s/__EFFECTCRAFT_VERSION__/$(version effectcraft)/" web/index.html > site/index.html
-          cp assets/craftsuite-256.png assets/filmcraft.png assets/effectcraft.png site/
+          cp assets/craftsuite-256.png assets/filmcraft.png assets/effectcraft.png web/*.webp web/*.woff2 site/
           touch site/.nojekyll
           du -sh site/*
       - uses: actions/configure-pages@v5

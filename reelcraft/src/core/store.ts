@@ -402,6 +402,8 @@ class Store {
   }
   detachAudio(c: Clip) {
     if (c.kind !== 'video') return
+    // Freeze frames and silent videos would only leave an empty or unwanted sound clip.
+    if (c.mute || !this.project.media.find(m => m.id === c.media)?.hasAudio) { this.toast('Dieser Clip hat keinen Ton zum Ablösen'); return }
     this.edit(p => {
       const a: Clip = { ...structuredClone(c), id: uid(), kind: 'audio', fx: [], p: { vol: c.p.vol ?? 1 }, kf: {}, trans: undefined, mute: false, look: undefined, ain: undefined, aout: undefined, aloop: undefined }
       a.track = this.roomTrack('audio', a.start, a.dur)

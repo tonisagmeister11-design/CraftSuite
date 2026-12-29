@@ -28,7 +28,7 @@ OutputDir=..\dist
 OutputBaseFilename=CraftSuite-Setup-{#AppVersion}
 SetupIconFile=..\assets\craftsuite.ico
 UninstallDisplayIcon={app}\CraftSuite.exe
-UninstallDisplayName=CraftSuite (FilmCraft + EffectCraft)
+UninstallDisplayName=CraftSuite (ReelCraft, FilmCraft, EffectCraft)
 WizardStyle=modern
 Compression=lzma2/max
 SolidCompression=yes
@@ -49,6 +49,7 @@ Source: "..\dist\CraftSuite\*"; DestDir: "{app}"; Flags: ignoreversion recursesu
 
 [Icons]
 Name: "{autoprograms}\CraftSuite"; Filename: "{app}\CraftSuite.exe"
+Name: "{autoprograms}\CraftSuite\ReelCraft"; Filename: "{app}\CraftSuite.exe"; Parameters: "--reelcraft"
 Name: "{autoprograms}\CraftSuite\FilmCraft"; Filename: "{app}\FilmCraft\filmcraft.exe"; WorkingDir: "{app}\FilmCraft"
 Name: "{autoprograms}\CraftSuite\EffectCraft"; Filename: "{app}\EffectCraft\effectcraft.exe"; WorkingDir: "{app}\EffectCraft"
 Name: "{autodesktop}\CraftSuite"; Filename: "{app}\CraftSuite.exe"; Tasks: desktopicon

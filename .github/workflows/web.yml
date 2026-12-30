@@ -131,6 +131,13 @@ jobs:
           version() { sed -n '/^\[workspace.package\]/,/^\[/{s/^version = "\(.*\)"/\1/p}' "vendor/$1/Cargo.toml" | head -1; }
           sed -e "s/__FILMCRAFT_VERSION__/$(version filmcraft)/" -e "s/__EFFECTCRAFT_VERSION__/$(version effectcraft)/" web/index.html > site/index.html
           cp assets/craftsuite-256.png assets/filmcraft.png assets/effectcraft.png web/*.webp web/*.woff2 site/
+          cp web/handy.html site/
+          # FilmCraft and EffectCraft are unusable on a phone: send phones to handy.html, which
+          # offers ReelCraft (and the app anyway, with ?pc), before they load the big app.
+          for app in filmcraft effectcraft; do
+            sed -i "0,/<head>/s||<head><script>if (Math.min(screen.width, screen.height) < 600 \&\& !new URLSearchParams(location.search).has('pc')) location.replace('../handy.html?app=$app')</script>|" "site/$app/index.html"
+            grep -q "handy.html?app=$app" "site/$app/index.html"
+          done
           touch site/.nojekyll
           du -sh site/*
       - uses: actions/configure-pages@v5
